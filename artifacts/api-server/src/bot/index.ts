@@ -16,12 +16,9 @@ import { handleJtcInteraction, handleVoiceStateUpdate, startTempChannelCleanupSc
 import { handleTicketInteraction } from "./tickets";
 import { logger } from "../lib/logger";
 import { processUserMessageAutomations, sendMemberMessage } from "./automation";
-import { handleCreditDropReaction, startCreditDropScheduler } from "./crates";
-import { startFlagDropScheduler } from "./flagDrop";
-import { handleCreditGameInteraction, startGamesScheduler } from "./games";
+import { handleGameAnswerInteraction, handleGameDropInteraction, handleNicknameGameMemberUpdate } from "./games";
 import { handleStatusRolePresenceUpdate } from "./statusRole";
 import { handleGuildTagRoleUserUpdate } from "./guildTagRole";
-import { handleTruthOrDareModal } from "./truthordare";
 import {
   handleAutoEmergencyCommand,
   handleEmergencyBanAdd,
@@ -50,12 +47,9 @@ export function createBot(): Client {
     ],
     partials: [Partials.Message, Partials.Channel, Partials.Reaction],
   });
-  client.once("ready", () => {
+  client.once("clientReady", () => {
     logger.info({ tag: client.user?.tag }, "Discord bot is ready");
     client.user?.setActivity("🎉 Giveaways | !help | /help");
-    startCreditDropScheduler(client);
-    startFlagDropScheduler(client);
-    startGamesScheduler(client);
     startTempChannelCleanupScheduler(client);
     startReminderScheduler(client);
     void registerSlashCommands(client);
@@ -98,6 +92,9 @@ export function createBot(): Client {
   });
 
   client.on("guildMemberUpdate", (oldMember, newMember) => {
+    void handleNicknameGameMemberUpdate(oldMember, newMember).catch((err) => {
+      logger.error({ err, guildId: newMember.guild.id, userId: newMember.id }, "Error handling nickname game update");
+    });
     if (oldMember.partial || oldMember.premiumSince || !newMember.premiumSince) return;
     void sendMemberMessage(client, newMember, "boost").catch((err) => {
       logger.error({ err, guildId: newMember.guild.id }, "Could not send boost message");
@@ -143,17 +140,6 @@ export function createBot(): Client {
   });
 
   client.on("interactionCreate", async (interaction) => {
-    if (interaction.isModalSubmit() && interaction.customId.startsWith("truthordare:submit:")) {
-      try {
-        await handleTruthOrDareModal(interaction);
-      } catch (err) {
-        logger.error({ err, customId: interaction.customId }, "Error handling custom Truth or Dare submission");
-        if (!interaction.replied && !interaction.deferred) {
-          await interaction.reply({ content: "Could not submit your Truth or Dare. Please try again.", ephemeral: true }).catch(() => {});
-        }
-      }
-      return;
-    }
     if (
       (interaction.isButton() || interaction.isStringSelectMenu() || interaction.isModalSubmit()) &&
       interaction.customId.startsWith("embed-ui:")
@@ -169,13 +155,24 @@ export function createBot(): Client {
       await handleSocialBackButton(interaction);
       return;
     }
-    if (interaction.isButton() && interaction.customId.startsWith("games:trivia:")) {
+    if (interaction.isButton() && interaction.customId.startsWith("games:answer:")) {
       try {
-        await handleCreditGameInteraction(interaction);
+        await handleGameAnswerInteraction(interaction);
       } catch (err) {
-        logger.error({ err, customId: interaction.customId }, "Error handling trivia answer");
+        logger.error({ err, customId: interaction.customId }, "Error handling game answer");
         if (!interaction.replied && !interaction.deferred) {
           await interaction.reply({ content: "Could not process that trivia answer.", ephemeral: true }).catch(() => {});
+        }
+      }
+      return;
+    }
+    if (interaction.isStringSelectMenu() && interaction.customId.startsWith("games:drop:")) {
+      try {
+        await handleGameDropInteraction(interaction);
+      } catch (err) {
+        logger.error({ err, customId: interaction.customId }, "Error handling game drop selection");
+        if (!interaction.replied && !interaction.deferred) {
+          await interaction.reply({ content: "Could not process that game selection.", ephemeral: true }).catch(() => {});
         }
       }
       return;
@@ -206,7 +203,6 @@ export function createBot(): Client {
   client.on("messageReactionAdd", async (reaction: MessageReaction, user: User) => {
     try {
       if (user.bot) return;
-      await handleCreditDropReaction(reaction, user);
       if (reaction.emoji.name !== "🎉") return;
 
       if (reaction.partial) await reaction.fetch();
