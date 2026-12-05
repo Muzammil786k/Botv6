@@ -16,6 +16,7 @@ import { SOCIAL_ACTION_NAMES } from "./social";
 import { bumpStickyForChannel } from "./automation";
 import { premiumEmbed } from "./presentation";
 import { VC_HELP_TEXT } from "./joinToCreate";
+import { isActiveBotGuild } from "./guildPolicy";
 
 const slashCommands = [
   new SlashCommandBuilder()
@@ -267,23 +268,59 @@ const slashCommands = [
     ),
   new SlashCommandBuilder()
     .setName("wordbomb")
-    .setDescription("Start a Word Bomb game in the configured games channel."),
+    .setDescription("Start a Word Bomb game in the configured Word Bomb channel."),
+  new SlashCommandBuilder()
+    .setName("setwbchannel")
+    .setDescription("Configure the channel used for Word Bomb.")
+    .addChannelOption((o) => o.setName("channel").setDescription("Word Bomb text channel").addChannelTypes(ChannelType.GuildText))
+    .addBooleanOption((o) => o.setName("remove").setDescription("Remove the Word Bomb channel setting")),
   new SlashCommandBuilder()
     .setName("games")
-    .setDescription("Configure automatic credit-reward games.")
-    .addStringOption((option) => option.setName("args").setDescription("setup #channel 30m 100, status, interval, reward, pause, resume, or remove")),
-  new SlashCommandBuilder()
-    .setName("truthordare")
-    .setDescription("Play Truth or Dare in the configured games channel.")
-    .addUserOption((o) => o.setName("user").setDescription("Player who chooses Truth or Dare")),
+    .setDescription("Choose a game to drop in the configured game channel."),
   new SlashCommandBuilder()
     .setName("setgame")
-    .setDescription("Choose the channel where server games can be played.")
+    .setDescription("Add a channel where server games can be played.")
     .addChannelOption((o) => o.setName("channel").setDescription("Games text channel").addChannelTypes(ChannelType.GuildText).setRequired(true)),
   new SlashCommandBuilder()
+    .setName("creditdrop")
+    .setDescription("Configure automatic credit drops.")
+    .addSubcommand((sub) => sub.setName("setup").setDescription("Enable credit drops in a channel.")
+      .addChannelOption((o) => o.setName("channel").setDescription("Drop channel").addChannelTypes(ChannelType.GuildText).setRequired(true))
+      .addStringOption((o) => o.setName("interval").setDescription("Interval, e.g. 30m or 2h")))
+    .addSubcommand((sub) => sub.setName("remove").setDescription("Remove credit drops from a channel.")
+      .addChannelOption((o) => o.setName("channel").setDescription("Drop channel").addChannelTypes(ChannelType.GuildText).setRequired(true)))
+    .addSubcommand((sub) => sub.setName("interval").setDescription("Change the drop interval.")
+      .addStringOption((o) => o.setName("interval").setDescription("Interval, e.g. 30m or 2h").setRequired(true))
+      .addChannelOption((o) => o.setName("channel").setDescription("Drop channel").addChannelTypes(ChannelType.GuildText)))
+    .addSubcommand((sub) => sub.setName("status").setDescription("Show credit drop settings."))
+    .addSubcommand((sub) => sub.setName("pause").setDescription("Pause credit drops.")
+      .addChannelOption((o) => o.setName("channel").setDescription("Drop channel").addChannelTypes(ChannelType.GuildText)))
+    .addSubcommand((sub) => sub.setName("resume").setDescription("Resume credit drops.")
+      .addChannelOption((o) => o.setName("channel").setDescription("Drop channel").addChannelTypes(ChannelType.GuildText))),
+  new SlashCommandBuilder()
+    .setName("flagdrop")
+    .setDescription("Configure automatic flag drops.")
+    .addSubcommand((sub) => sub.setName("setup").setDescription("Enable flag drops in a channel.")
+      .addChannelOption((o) => o.setName("channel").setDescription("Drop channel").addChannelTypes(ChannelType.GuildText).setRequired(true))
+      .addStringOption((o) => o.setName("interval").setDescription("Interval, e.g. 15m or 2h")))
+    .addSubcommand((sub) => sub.setName("remove").setDescription("Remove flag drops from a channel.")
+      .addChannelOption((o) => o.setName("channel").setDescription("Drop channel").addChannelTypes(ChannelType.GuildText).setRequired(true)))
+    .addSubcommand((sub) => sub.setName("interval").setDescription("Change the drop interval.")
+      .addStringOption((o) => o.setName("interval").setDescription("Interval, e.g. 15m or 2h").setRequired(true))
+      .addChannelOption((o) => o.setName("channel").setDescription("Drop channel").addChannelTypes(ChannelType.GuildText)))
+    .addSubcommand((sub) => sub.setName("status").setDescription("Show flag drop settings."))
+    .addSubcommand((sub) => sub.setName("pause").setDescription("Pause flag drops.")
+      .addChannelOption((o) => o.setName("channel").setDescription("Drop channel").addChannelTypes(ChannelType.GuildText)))
+    .addSubcommand((sub) => sub.setName("resume").setDescription("Resume flag drops.")
+      .addChannelOption((o) => o.setName("channel").setDescription("Drop channel").addChannelTypes(ChannelType.GuildText))),
+  new SlashCommandBuilder()
     .setName("setchatreward")
-    .setDescription("Choose where active chat rewards are announced.")
-    .addChannelOption((o) => o.setName("channel").setDescription("Reward announcement text channel").addChannelTypes(ChannelType.GuildText).setRequired(true)),
+    .setDescription("Configure active chat reward announcement channels.")
+    .addSubcommand((sub) => sub.setName("set").setDescription("Add an announcement channel.")
+      .addChannelOption((o) => o.setName("channel").setDescription("Reward announcement text channel").addChannelTypes(ChannelType.GuildText).setRequired(true)))
+    .addSubcommand((sub) => sub.setName("remove").setDescription("Remove a channel, or all channels.")
+      .addChannelOption((o) => o.setName("channel").setDescription("Channel to remove; omit to clear all").addChannelTypes(ChannelType.GuildText)))
+    .addSubcommand((sub) => sub.setName("status").setDescription("List announcement channels.")),
   new SlashCommandBuilder()
     .setName("wbstop")
     .setDescription("Stop the current Word Bomb game."),
@@ -295,81 +332,6 @@ const slashCommands = [
     .setDescription("Get a playful compatibility score for two members.")
     .addUserOption((o) => o.setName("user1").setDescription("First member").setRequired(true))
     .addUserOption((o) => o.setName("user2").setDescription("Second member").setRequired(true)),
-
-  // ── Newly added commands for complete coverage ─────────────────────────────
-  new SlashCommandBuilder()
-    .setName("creditdrop")
-    .setDescription("Configure timed credit drops.")
-    .addSubcommand((sub) =>
-      sub
-        .setName("setup")
-        .setDescription("Setup credit drop channel and optional interval.")
-        .addChannelOption((o) => o.setName("channel").setDescription("Text channel").addChannelTypes(ChannelType.GuildText).setRequired(true))
-        .addStringOption((o) => o.setName("interval").setDescription("Interval e.g. 15m or 1h")),
-    )
-    .addSubcommand((sub) =>
-      sub
-        .setName("remove")
-        .setDescription("Remove credit drops from a channel.")
-        .addChannelOption((o) => o.setName("channel").setDescription("Text channel").addChannelTypes(ChannelType.GuildText).setRequired(true)),
-    )
-    .addSubcommand((sub) =>
-      sub
-        .setName("interval")
-        .setDescription("Change credit drop interval.")
-        .addStringOption((o) => o.setName("interval").setDescription("Interval e.g. 30m or 1h").setRequired(true))
-        .addChannelOption((o) => o.setName("channel").setDescription("Optional text channel").addChannelTypes(ChannelType.GuildText)),
-    )
-    .addSubcommand((sub) => sub.setName("status").setDescription("View credit drop settings."))
-    .addSubcommand((sub) =>
-      sub
-        .setName("pause")
-        .setDescription("Pause credit drops.")
-        .addChannelOption((o) => o.setName("channel").setDescription("Optional text channel").addChannelTypes(ChannelType.GuildText)),
-    )
-    .addSubcommand((sub) =>
-      sub
-        .setName("resume")
-        .setDescription("Resume credit drops.")
-        .addChannelOption((o) => o.setName("channel").setDescription("Optional text channel").addChannelTypes(ChannelType.GuildText)),
-    ),
-
-  new SlashCommandBuilder()
-    .setName("flagdrop")
-    .setDescription("Configure country flag drops.")
-    .addSubcommand((sub) =>
-      sub
-        .setName("setup")
-        .setDescription("Setup flag drop channel and optional interval.")
-        .addChannelOption((o) => o.setName("channel").setDescription("Text channel").addChannelTypes(ChannelType.GuildText).setRequired(true))
-        .addStringOption((o) => o.setName("interval").setDescription("Interval e.g. 30m or 1h")),
-    )
-    .addSubcommand((sub) =>
-      sub
-        .setName("remove")
-        .setDescription("Remove flag drops from a channel.")
-        .addChannelOption((o) => o.setName("channel").setDescription("Text channel").addChannelTypes(ChannelType.GuildText).setRequired(true)),
-    )
-    .addSubcommand((sub) =>
-      sub
-        .setName("interval")
-        .setDescription("Change flag drop interval.")
-        .addStringOption((o) => o.setName("interval").setDescription("Interval e.g. 30m or 1h").setRequired(true))
-        .addChannelOption((o) => o.setName("channel").setDescription("Optional text channel").addChannelTypes(ChannelType.GuildText)),
-    )
-    .addSubcommand((sub) => sub.setName("status").setDescription("View flag drop settings."))
-    .addSubcommand((sub) =>
-      sub
-        .setName("pause")
-        .setDescription("Pause flag drops.")
-        .addChannelOption((o) => o.setName("channel").setDescription("Optional text channel").addChannelTypes(ChannelType.GuildText)),
-    )
-    .addSubcommand((sub) =>
-      sub
-        .setName("resume")
-        .setDescription("Resume flag drops.")
-        .addChannelOption((o) => o.setName("channel").setDescription("Optional text channel").addChannelTypes(ChannelType.GuildText)),
-    ),
 
   new SlashCommandBuilder()
     .setName("credit")
@@ -655,14 +617,31 @@ function buildLegacyContent(interaction: ChatInputCommandInteraction): string {
       const channel = interaction.options.getChannel("channel");
       return channel ? `!setgame <#${channel.id}>` : "!setgame status";
     }
-    case "setchatreward": {
+    case "setwbchannel": {
+      if (interaction.options.getBoolean("remove")) return "!setwbchannel remove";
       const channel = interaction.options.getChannel("channel");
-      return channel ? `!setchatreward <#${channel.id}>` : "!setchatreward status";
+      return channel ? `!setwbchannel <#${channel.id}>` : "!setwbchannel status";
     }
-    case "truthordare":
-      return `!truthordare ${mentionContent(interaction, "user")}`.trim();
+    case "creditdrop":
+    case "flagdrop": {
+      const action = interaction.options.getSubcommand();
+      const channel = interaction.options.getChannel("channel");
+      const interval = interaction.options.getString("interval");
+      const channelArg = channel ? ` <#${channel.id}>` : "";
+      if (action === "setup") return `!${interaction.commandName} setup <#${channel!.id}>${interval ? ` ${interval}` : ""}`;
+      if (action === "remove") return `!${interaction.commandName} remove <#${channel!.id}>`;
+      if (action === "interval") return `!${interaction.commandName} interval ${interval}${channelArg}`;
+      return `!${interaction.commandName} ${action}${channelArg}`;
+    }
+    case "setchatreward": {
+      const action = interaction.options.getSubcommand();
+      const channel = interaction.options.getChannel("channel");
+      if (action === "set" && channel) return `!setchatreward <#${channel.id}>`;
+      if (action === "remove") return channel ? `!setchatreward remove <#${channel.id}>` : "!setchatreward remove";
+      return "!setchatreward status";
+    }
     case "games":
-      return `!games ${string("args")}`.trim();
+      return "!games";
     case "voice":
       return `!voice ${interaction.options.getSubcommand(false) ?? "help"}`;
     case "ship":
@@ -694,18 +673,6 @@ function buildLegacyContent(interaction: ChatInputCommandInteraction): string {
       const lobby = interaction.options.getChannel("channel");
       const category = interaction.options.getChannel("category");
       return `!jtc set ${lobby ? `<#${lobby.id}>` : ""} ${category ? `<#${category.id}>` : ""}`.trim();
-    }
-    case "creditdrop":
-    case "flagdrop": {
-      const sub = interaction.options.getSubcommand(false) ?? "status";
-      const channel = interaction.options.getChannel("channel");
-      const channelText = channel ? `<#${channel.id}>` : "";
-      const interval = string("interval");
-      if (sub === "setup") return `!${name} setup ${channelText} ${interval}`.trim();
-      if (sub === "interval") return `!${name} interval ${interval} ${channelText}`.trim();
-      if (sub === "remove") return `!${name} remove ${channelText}`.trim();
-      if (sub === "pause" || sub === "resume") return `!${name} ${sub} ${channelText}`.trim();
-      return `!${name} status`;
     }
     case "credit":
     case "credits":
@@ -852,7 +819,7 @@ async function createMessageAdapter(interaction: ChatInputCommandInteraction, co
 export async function registerSlashCommands(client: Client): Promise<void> {
   for (const guild of client.guilds.cache.values()) {
     try {
-      await guild.commands.set(slashCommands);
+      await guild.commands.set(isActiveBotGuild(guild.id) ? slashCommands : []);
     } catch (err) {
       logger.error({ err, guildId: guild.id }, "Failed to register slash commands");
     }
@@ -880,8 +847,17 @@ export async function handleSlashCommand(client: Client, interaction: ChatInputC
     });
     return;
   }
+  if (!isActiveBotGuild(interaction.guild.id)) return;
 
   try {
+    if (interaction.commandName === "help") {
+      await interaction.reply({
+        content: "For private command instructions, send `!help` or `!help games` to me in a direct message.",
+        ephemeral: true,
+      });
+      return;
+    }
+
     if (interaction.commandName === "voice") {
       await interaction.reply({ content: VC_HELP_TEXT, ephemeral: true });
       return;

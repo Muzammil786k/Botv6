@@ -27,6 +27,27 @@ const CATEGORIES = [
   { label: "📊 Scores & Ships", value: "scores", description: "Aura, rizz, ratings, and ship checks" },
 ] as const;
 type CategoryId = (typeof CATEGORIES)[number]["value"];
+const CATEGORY_ALIASES: Record<string, CategoryId> = {
+  home: "home",
+  start: "start",
+  giveaway: "start",
+  giveaways: "start",
+  moderation: "moderation",
+  mod: "moderation",
+  controls: "controls",
+  server: "controls",
+  automation: "automation",
+  utility: "utility",
+  utilities: "utility",
+  games: "games",
+  game: "games",
+  economy: "economy",
+  credits: "economy",
+  friendly: "friendly",
+  affection: "affection",
+  reactions: "reactions",
+  scores: "scores",
+};
 
 function helpPage(title: string): EmbedBuilder {
   return new EmbedBuilder()
@@ -82,7 +103,7 @@ function page1(): EmbedBuilder {
   return helpPage("🧭 Start & Giveaways")
     .setDescription("Your command hub. Prefix and slash commands do the same thing.")
     .addFields(
-      { name: "`!help` • `/help`", value: "Show this complete help menu." },
+      { name: "`!help <category>`", value: "Open detailed help privately, for example `!help games` or `!help moderation`." },
       { name: "`!gstart <duration> [winners] <prize>` • `/gstart`", value: "Start a giveaway. **Example:** `!gstart 1d 2 Nitro`\n**Durations:** `30s` `5m` `2h` `1d`\n*(Manage Server)*" },
       { name: "`!gend <message_id>` • `/gend`", value: "End a running giveaway early.\n*(Manage Server)*" },
       { name: "`!greroll <message_id> [amount]` • `/greroll`", value: "Reroll one or more winners from an ended giveaway.\n*(Manage Server)*" },
@@ -196,15 +217,16 @@ function page5(): EmbedBuilder {
   return helpPage("🎮 Games")
     .addFields(
       { name: "💣 **Word Bomb**", value: "\u200b" },
-      { name: "`!setgame #channel` • `/setgame channel`", value: "Set the one channel where Word Bomb and Truth or Dare can be played. *(Manage Server)*" },
-      { name: "`!wordbomb` / `!wb` • `/wordbomb`", value: "Start a Word Bomb game in the configured games channel. React ✅ to join. **10s** per turn, **3 lives** each. Real English words only!" },
-      { name: "`!wbstop` / `!wordbomb stop` • `/wbstop`", value: "Stop the current Word Bomb game in the configured games channel. *(Manage Server)*" },
-      { name: "`!wbtop` • `/wbtop`", value: "Show the Word Bomb win leaderboard in the configured games channel." },
-      { name: "`!truthordare [@user]` / `!tod` • `/truthordare`", value: "The selected player can choose a random Truth/Dare or write and submit their own prompt. Available only in the configured games channel." },
-      { name: "💰 **Credit Games**", value: "Configure each game separately: `!games trivia setup #channel 30m 100`, `!games math interval 15m`, `!games capital reward 200`, then use `status`, `pause`, `resume`, or `remove` with that game name. `/games args` supports the same syntax. Each game keeps its own channel, interval, and reward." },
+      { name: "`!setwbchannel #channel` • `/setwbchannel channel`", value: "Set the dedicated Word Bomb channel. Check with `!setwbchannel status`, or clear it with `!setwbchannel remove`. *(Manage Server)*" },
+      { name: "`!setgame #channel` • `/setgame channel`", value: "Add a channel where game drops can be played; repeat to configure multiple channels. Check with `!setgame status`, remove one with `!setgame remove #channel`, or clear all with `!setgame remove`. *(Manage Server)*" },
+      { name: "`!wordbomb` / `!wb` • `/wordbomb`", value: "Start a Word Bomb game in the channel configured with `!setwbchannel`. React ✅ to join. **10s** per turn, **3 lives** each. Real English words only!" },
+      { name: "`!wbstop` / `!wordbomb stop` • `/wbstop`", value: "Stop the current Word Bomb game in its configured channel. *(Manage Server)*" },
+      { name: "`!wbtop` • `/wbtop`", value: "Show the Word Bomb win leaderboard in its configured channel." },
+      { name: "🎁 **Scheduled Credit Drops**", value: "`!creditdrop setup #channel [30m]` — enable scheduled reaction drops; repeat for multiple channels. Use `!creditdrop interval 1h [#channel]`, `status`, `pause [#channel]`, `resume [#channel]`, or `remove #channel`. `/creditdrop` has matching setup controls. *(Manage Server)*" },
+      { name: "🏳️ **Scheduled Flag Drops**", value: "`!flagdrop setup #channel [15m]` — enable scheduled flag-answer drops; repeat for multiple channels. Use `!flagdrop interval 1h [#channel]`, `status`, `pause [#channel]`, `resume [#channel]`, or `remove #channel`. `/flagdrop` has matching setup controls. *(Manage Server)*" },
+      { name: "🎁 **Game Drops**", value: "Use `!games` in a configured game channel to choose one of 21 mini-games from the dropdown. A crate-style announcement appears and the selected game starts after 10 seconds. Winners receive a random rarity and reward: **Common 500–1,000**, **Rare 1,000–2,000**, or **Epic 3,000–5,000 credits**. The server has one shared 15-minute cooldown between game drops. `/games` opens the same picker." },
       { name: "✅ **Command notes**", value: "Slash commands appear server-by-server after the bot starts. Prefix commands continue to work as before.\n\nFor accurate online/offline presence counts, enable **Server Members Intent** and **Presence Intent** in the Discord Developer Portal." },
-      { name: "💳 **Credits**", value: "Check your balance with `!credit` or `!credits`. Earn **20 credits** from chat once per minute, **10–100 credits** in a reaction drop, or different random rewards for two active chatters every 30 minutes (21+ messages each in the last 10 minutes): **Common 50**, **Rare 100**, or very rare **Epic 200 credits**. Set their announcement channel with `!setchatreward #channel` or `/setchatreward`; check with `status`, or clear with `remove`. Spend credits on server roles with `!shop` and `!shop buy @role`." },
-      { name: "🦉 **Credit drops**", value: "A random rarity drop appears on each configured channel. The first correct reaction wins **Common: 100–200**, **Rare: 200–500**, or **Epic: 500–1,000 credits**. Server managers can repeat `!creditdrop setup #channel [30m]` for multiple channels; remove one with `!creditdrop remove #channel`. Set an interval for all channels with `!creditdrop interval 1h` or one channel with `!creditdrop interval 1h #channel` (0m–24h). Check with `!creditdrop status`; pause or resume all channels, or one selected channel, with `!creditdrop pause [#channel]` / `resume [#channel]`." },
+      { name: "💳 **Credits**", value: "Check your wallet with `!credit`, `!credits`, or `!cash`. Use `!daily` for a 7-day streak reward: **100, 150, 200, 250, 300, 400, then 500 credits**. Earn **20 credits** from chat once per minute, **10–100 credits** in a reaction drop, or random tier rewards for two active chatters every 30 minutes (21+ messages each in the last 10 minutes in the same configured channel): **Common 500–1,000**, **Rare 1,000–2,000**, or **Epic 3,000–5,000 credits**. Add multiple announcement channels with `!setchatreward #channel`; each configured channel tracks its own activity and only chatters active in the channel that triggers the reward are eligible. Use `!setchatreward status`, `!setchatreward remove #channel`, or `!setchatreward remove` to clear them all. `/setchatreward` has matching controls. Spend wallet credits on server roles with `!shop` and the purchase button." },
     )
     .setFooter({ text: HELP_FOOTER });
 }
@@ -212,9 +234,8 @@ function page5(): EmbedBuilder {
 function pageEconomy(): EmbedBuilder {
   return helpPage("💰 Economy")
     .addFields(
-      { name: "💳 **Credits**", value: "`!credit` / `!credits` — check your balance\n`!transfer @user <amount>` or `!give @user <amount>` — send your credits to another server member\n`!top credits` — browse the credits leaderboard with Next/Previous buttons\n`!credits add @user <amount>` / `give` / `remove` — adjust a member's balance (**Manage Server**).\nTwo chatters with 21+ messages each in 10 minutes receive different tiers: **Common 50**, **Rare 100**, or very rare **Epic 200 credits**." },
-      { name: "🗺️ **Flag drops**", value: "Guess the country shown in the flag image; the first correct answer wins a random credit-drop tier: **Common 100–200**, **Rare 200–500**, or **Epic 500–1,000 credits**. Server managers can set up multiple channels with `!flagdrop setup #channel [15m]`; intervals are 0m–24h. Use `!flagdrop status`, `!flagdrop interval 1h [#channel]`, `!flagdrop pause [#channel]`, `!flagdrop resume [#channel]`, or `!flagdrop remove #channel`." },
-      { name: "🏷️ **Role shop**", value: "`!shop` — browse numbered role/price pages\n`!shop buy @role` or `!shop buy Role Name` — buy with credits\n`!shop role @role` — buy a listed role\n`!shop add @role <price>` — add a listing\n`!shop edit @role <new-price>` — edit its price\n`!shop remove @role` — remove a listing (**Manage Server**)" },
+      { name: "💳 **Credits**", value: "`!credit` / `!credits` / `!cash` — check your wallet\n`!daily` — claim a streak reward\n`!transfer @user <amount>` or `!give @user <amount>` — send credits to another server member\n`!top credits` — browse the credits leaderboard with Next/Previous buttons\n`!credits add @user <amount>` / `give` / `remove` — adjust a member's balance (**Manage Server**).\nChat rewards, drops, and role shop purchases use these credits." },
+      { name: "🏷️ **Role shop**", value: "`!shop` — browse role/price listings, choose a role, then press **Purchase selected role**\n`!shop add @role <price> [duration]` — add a permanent role or a temporary one such as `12h`\n`!shop edit @role <price> [duration|permanent]` — change price/duration; omit duration to keep the current duration\n`!shop remove @role` — remove a listing (**Manage Server**). Temporary roles are removed automatically when they expire; buying again extends the existing expiry." },
     )
     .setFooter({ text: HELP_FOOTER });
 }
@@ -351,6 +372,19 @@ function buildHelpComponents(selected: CategoryId) {
   return [buildCategoryRow(selected), buildNavigationRow(selected)];
 }
 
+function helpIndex(message: Message): EmbedBuilder {
+  return helpPage("📖 Help Categories")
+    .setDescription("Help details are available privately. Use `!help <category>` in a direct message.")
+    .addFields(
+      ...CATEGORIES.filter(({ value }) => value !== "home").map((category) => ({
+        name: `${category.label} — \`!help ${category.value}\``,
+        value: category.description,
+        inline: true,
+      })),
+    )
+    .setFooter({ text: "Use !help <category> in DM for command details" });
+}
+
 function buildCategoryEmbed(category: CategoryId, message: Message): EmbedBuilder {
   const pageIndex = CATEGORIES.findIndex((item) => item.value === category);
   const embed = CATEGORY_BUILDERS[category]();
@@ -365,8 +399,17 @@ function buildCategoryEmbed(category: CategoryId, message: Message): EmbedBuilde
   return embed;
 }
 
-export async function handleHelp(message: Message): Promise<void> {
-  let currentCategory: CategoryId = "home";
+export async function handleHelp(message: Message, requestedCategory?: string): Promise<void> {
+  if (!requestedCategory) {
+    await message.reply({ embeds: [helpIndex(message)] });
+    return;
+  }
+
+  let currentCategory = CATEGORY_ALIASES[requestedCategory.toLowerCase()];
+  if (!currentCategory) {
+    await message.reply("Unknown help category. Try `!help games`, `!help moderation`, or `!help economy`.");
+    return;
+  }
 
   const helpMsg = await message.reply({
     embeds: [buildCategoryEmbed(currentCategory, message)],

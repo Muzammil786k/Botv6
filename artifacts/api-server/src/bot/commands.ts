@@ -7,7 +7,7 @@ import {
 import { handleAfk } from "./afk";
 import { handleWarn, handleWarnings, handleClearWarnings } from "./warn";
 import { handleMute, handleUnmute } from "./mute";
-import { handleWordbomb, handleWordbombStop, handleWbTop } from "./wordbomb";
+import { handleSetWbChannelCommand, handleWordbomb, handleWordbombStop, handleWbTop } from "./wordbomb";
 import { handlePurge, handlePurgeBot } from "./purge";
 import { hasNoPrefix, handleNoPrefix } from "./noprefix";
 import { handleHelp } from "./help";
@@ -49,18 +49,20 @@ import { handleSocialRoleCommand } from "./socialRole";
 import { handleModerationRoleCommand } from "./moderationRole";
 import { handleModerationLimitCommand } from "./moderationLimits";
 import { handleSetGameCommand } from "./gameChannel";
-import { handleTruthOrDare } from "./truthordare";
+import { handleCreditDropCommand } from "./crates";
+import { handleFlagDropCommand } from "./flagDrop";
 import { handleQuoteRoleCommand, handleSetQuoteCommand } from "./quoteChannel";
 import { handleCreditCommand, handleCreditLeaderboardCommand, handleCreditTransferCommand, handleRoleShopCommand } from "./roleShop";
-import { awardChatCredits, handleActiveChatRewardChannelCommand } from "./credits";
+import { awardChatCredits, handleActiveChatRewardChannelCommand, handleDailyCommand } from "./credits";
 import { handleCreditGameAnswer, handleCreditGameCommand } from "./games";
-import { handleCreditDropCommand } from "./crates";
-import { handleFlagDropAnswer, handleFlagDropCommand } from "./flagDrop";
+import { handleFlagDropAnswer } from "./flagDrop";
 import { handleEmbedCommand } from "./embeds";
 import { handleStatusRoleCommand } from "./statusRole";
 import { handleGuildTagRoleCommand } from "./guildTagRole";
 import { handleAutoEmergencyCommand } from "./emergency";
 import { logger } from "../lib/logger";
+import { isActiveBotGuild } from "./guildPolicy";
+import { handleSetCommandBlacklistChannel, shouldIgnoreCommands } from "./commandBlacklist";
 
 const PREFIX = "!";
 
@@ -70,13 +72,32 @@ export async function handleMessage(
   options: { skipAutoModeration?: boolean } = {},
 ): Promise<void> {
   if (incomingMessage.author.bot) return;
-  if (!incomingMessage.guild) return;
   const message = withPremiumReplies(incomingMessage, client.user);
 
   const raw = message.content.trim();
+  if (!incomingMessage.guild) {
+    const helpMatch = /^!help(?:\s+(\S+))?$/i.exec(raw);
+    if (helpMatch) {
+      await handleHelp(message, helpMatch[1]);
+    }
+    return;
+  }
+  if (!isActiveBotGuild(incomingMessage.guild.id)) return;
+
+  if (!raw.startsWith("!")) {
+    await handleFlagDropAnswer(message);
+    await handleCreditGameAnswer(message);
+  }
+
   const noPrefix = hasNoPrefix(message);
   const content = (!raw.startsWith("!") && noPrefix) ? `!${raw}` : raw;
+  const lower = content.toLowerCase();
 
+  if (lower === "!setblacklistchannel" || lower.startsWith("!setblacklistchannel ")) {
+    await handleSetCommandBlacklistChannel(message, content.split(/\s+/).slice(1));
+    return;
+  }
+  if (content.startsWith("!") && await shouldIgnoreCommands(incomingMessage.guild.id, incomingMessage.channel.id)) return;
   if (!options.skipAutoModeration && await handleAutoModeration(message)) return;
 
   if (!content.startsWith("!")) {
@@ -85,25 +106,14 @@ export async function handleMessage(
 
   await handleAfk(message, content);
 
-  if (!raw.startsWith("!")) {
-    await handleFlagDropAnswer(message);
-    await handleCreditGameAnswer(message);
-  }
-
   if (!content.startsWith("!") && !noPrefix) return;
 
-  const lower = content.toLowerCase();
-
-  if (lower === "!creditdrop" || lower.startsWith("!creditdrop ")) {
-    await handleCreditDropCommand(message);
-    return;
-  }
-  if (lower === "!flagdrop" || lower.startsWith("!flagdrop ")) {
-    await handleFlagDropCommand(message);
-    return;
-  }
   if (lower === "!setchatreward" || lower.startsWith("!setchatreward ")) {
     await handleActiveChatRewardChannelCommand(message, content.split(/\s+/).slice(1));
+    return;
+  }
+  if (lower === "!daily") {
+    await handleDailyCommand(message);
     return;
   }
   if (lower === "!embed" || lower.startsWith("!embed ")) {
@@ -114,18 +124,18 @@ export async function handleMessage(
     await handleCreditGameCommand(message, content.split(/\s+/).slice(1));
     return;
   }
-
   // ── Giveaway ──────────────────────────────────────────────────────────────
-  if (lower === `!${PREFIX}start` || lower.startsWith(`!${PREFIX}start `)) {
+  if (lower === "!gstart" || lower.startsWith("!gstart ")) {
     await handleGstart(client, message);
-  } else if (lower === `!${PREFIX}end` || lower.startsWith(`!${PREFIX}end `)) {
+  } else if (lower === "!gend" || lower.startsWith("!gend ")) {
     await handleGend(client, message);
-  } else if (lower === `!${PREFIX}reroll` || lower.startsWith(`!${PREFIX}reroll `)) {
+  } else if (lower === "!greroll" || lower.startsWith("!greroll ")) {
     await handleGreroll(client, message);
 
   // ── Help ──────────────────────────────────────────────────────────────────
-  } else if (lower === `!${PREFIX}help` || lower === "!help") {
-    await handleHelp(message);
+  } else if (lower === `!${PREFIX}help` || lower.startsWith(`!${PREFIX}help `) || lower === "!help" || lower.startsWith("!help ")) {
+    await handleHelp(message, content.split(/\s+/)[1]);
+    return;
 
   // ── Channel Automations ────────────────────────────────────────────────────
   } else if (lower === "!autoresponder" || lower.startsWith("!autoresponder ")) {
@@ -231,10 +241,14 @@ export async function handleMessage(
     await handleAnnounce(message);
 
   // ── Fun / Games ───────────────────────────────────────────────────────────
+  } else if (lower === "!setwbchannel" || lower.startsWith("!setwbchannel ")) {
+    await handleSetWbChannelCommand(message, content.split(/\s+/).slice(1));
   } else if (lower === "!setgame" || lower.startsWith("!setgame ")) {
     await handleSetGameCommand(message, content.split(/\s+/).slice(1));
-  } else if (lower === "!truthordare" || lower.startsWith("!truthordare ") || lower === "!tod" || lower.startsWith("!tod ")) {
-    await handleTruthOrDare(message);
+  } else if (lower === "!creditdrop" || lower.startsWith("!creditdrop ")) {
+    await handleCreditDropCommand(message);
+  } else if (lower === "!flagdrop" || lower.startsWith("!flagdrop ")) {
+    await handleFlagDropCommand(message);
   } else if (lower === "!wordbomb" || lower === "!wb") {
     await handleWordbomb(client, message);
   } else if (lower === "!wbstop" || lower === "!wordbomb stop") {
@@ -246,6 +260,8 @@ export async function handleMessage(
   } else if (lower === "!transfer" || lower.startsWith("!transfer ") || lower === "!give" || lower.startsWith("!give ")) {
     await handleCreditTransferCommand(message);
   } else if (lower === "!credit" || lower.startsWith("!credit ") || lower === "!credits" || lower.startsWith("!credits ")) {
+    await handleCreditCommand(message);
+  } else if (lower === "!cash" || lower.startsWith("!cash ")) {
     await handleCreditCommand(message);
   } else if (lower === "!shop" || lower.startsWith("!shop ")) {
     const args = content.split(/\s+/).slice(1);
